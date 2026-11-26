@@ -21,12 +21,16 @@ PACKAGES := \
 	github.com/ProtonVPN/go-vpn-lib/wgAndroid
 
 MODULES ?= ./localAgent ./ed25519 ./vpnPing
+# Tested on the attached Android device or emulator, unless SKIP_ANDROID_TEST is set
+ANDROID_MODULES ?= ./wgAndroid ./wgAndroid/dns ./wgAndroid/proxy
+# Extra go test flags for test-android, e.g. -exec to run the test binaries somewhere other than the device
+ANDROID_TEST_FLAGS ?=
 
 OUTDIR ?= artifacts
 AAR_FILE := $(OUTDIR)/$(BUILD_NAME).aar
 SOURCES_JAR := $(OUTDIR)/$(BUILD_NAME)-sources.jar
 
-.PHONY: all build test clean
+.PHONY: all build test test-android clean
 
 all: build
 
@@ -42,8 +46,11 @@ build:
 		-o $(AAR_FILE) \
 		$(PACKAGES)
 
-test:
+test: $(if $(SKIP_ANDROID_TEST),,test-android)
 	go test $(MODULES)
+
+test-android:
+	ANDROID_API=$(ANDROID_API) go run ./wgAndroid/cmd/androidtest $(ANDROID_TEST_FLAGS) $(ANDROID_MODULES)
 
 clean:
 	rm -rf $(OUTDIR)

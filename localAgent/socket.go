@@ -21,6 +21,7 @@ package localAgent
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -29,6 +30,14 @@ import (
 	"sync/atomic"
 	"time"
 )
+
+var dialContext func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// SetDialer routes agent connections through dial instead of the system network (e.g. a userspace tunnel).
+// TCP keepalive settings don't apply to such connections.
+func SetDialer(dial func(ctx context.Context, network, addr string) (net.Conn, error)) {
+	dialContext = dial
+}
 
 type MessageSocket struct {
 	send    chan string
@@ -117,9 +126,17 @@ func openSocket(
 		KeepAliveConfig: keepaliveConfig,
 	}
 
-	tlsConn, err := tls.DialWithDialer(&dialer, "tcp", host, tlsConf)
+	dial := dialer.DialContext
+	if dialContext != nil {
+		dial = dialContext
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), dialer.Timeout)
+	defer cancel()
+
+	rawConn, err := dial(ctx, "tcp", host)
 	if err == nil {
-		err = tlsConn.Handshake()
+		tlsConn := tls.Client(rawConn, tlsConf)
+		err = tlsConn.HandshakeContext(ctx)
 		if err == nil {
 			writer := bufio.NewWriter(tlsConn)
 			reader := bufio.NewReader(tlsConn)
@@ -149,6 +166,7 @@ func openSocket(
 
 			return socket, nil
 		}
+		rawConn.Close() // #nosec G104 (ignore error)
 	}
 	return nil, err
 }

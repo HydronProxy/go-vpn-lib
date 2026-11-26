@@ -13,19 +13,33 @@ permissions:
   contents: read
 
 jobs:
+  # Android tests run in termux-docker (bionic userspace, no emulator): no netd or property service, run as root.
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Set up Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r28b
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
+      # go test builds under /tmp, mounted at the same path so the container can run the binaries
+      - name: Start termux-docker
+        run: docker run -d --name android -v /tmp:/tmp termux/termux-docker:x86_64 sleep infinity
+
+      # -u 0: only root can read both go test's build directory and Termux's system files
       - name: Run tests
-        run: make test
+        run: make test ANDROID_TEST_FLAGS="-exec 'docker exec -u 0 android'"
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
 
   build:
     runs-on: ubuntu-latest

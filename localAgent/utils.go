@@ -21,6 +21,8 @@ package localAgent
 
 import (
 	"crypto/x509"
+	"errors"
+	"net"
 	"strings"
 	"time"
 )
@@ -36,6 +38,11 @@ const (
 )
 
 func translateError(err error) ErrorType {
+	// Context deadlines (e.g. a handshake or tunnel dial timing out) don't say "timeout" in their message
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return ErrorUnreachable
+	}
 	switch err.(type) {
 	case
 		*x509.CertificateInvalidError, x509.CertificateInvalidError,

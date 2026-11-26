@@ -20,7 +20,9 @@
 package localAgent
 
 import (
+	"context"
 	"crypto/tls"
+	"fmt"
 	"github.com/stretchr/testify/assert"
 	"net"
 	"strings"
@@ -237,4 +239,11 @@ func TestAgentConnection_ReceiveError(t *testing.T) {
 	mockClient.mu.Lock()
 	defer mockClient.mu.Unlock()
 	assert.Equal([]string{consts.StateConnecting, consts.StateConnectionError}, mockClient.testStates)
+}
+
+func TestTranslateError_Timeouts(t *testing.T) {
+	// Handshake and tunnel dial timeouts surface as context deadlines rather than "timeout" messages
+	assert.Equal(t, ErrorUnreachable, translateError(context.DeadlineExceeded))
+	assert.Equal(t, ErrorUnreachable, translateError(fmt.Errorf("dial: %w", context.DeadlineExceeded)))
+	assert.Equal(t, ErrorOther, translateError(context.Canceled))
 }
