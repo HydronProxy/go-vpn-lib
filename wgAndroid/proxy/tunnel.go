@@ -25,6 +25,7 @@ type TunnelHandle struct {
 	device        *device.Device
 	manager       *device.WireGuardStateManager
 	tnet          *netstack.Net
+	localAddrs    []netip.Addr
 	allowedRanges []netip.Prefix
 	dnsUpstreams  []string
 }
@@ -119,7 +120,9 @@ func (p *Proxy) StartTunnel(interfaceName, settings, socketType, allowedSrcAddre
 	dev.DisableSomeRoamingForBrokenMobileSemantics()
 
 	manager.Start(dev)
-	p.activeTunnel = &TunnelHandle{device: dev, manager: manager, tnet: tnet, allowedRanges: allowedRanges, dnsUpstreams: dnsUpstreams}
+	p.activeTunnel = &TunnelHandle{
+		device: dev, manager: manager, tnet: tnet, localAddrs: localAddrs, allowedRanges: allowedRanges, dnsUpstreams: dnsUpstreams,
+	}
 	return nil
 }
 

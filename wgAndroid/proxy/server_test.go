@@ -91,40 +91,43 @@ func TestProxy_Socks5_BlocksFQDN(t *testing.T) {
 	assert.Error(t, err, "SOCKS5 must reject domain names via blockedResolver")
 }
 
-func TestProxy_Socks5_RejectsBindAndAssociate(t *testing.T) {
+// socksRequest sends a SOCKS5 request and returns its connection, with a 2 s deadline for the reply.
+func socksRequest(t *testing.T, p *Proxy, command byte, port uint16) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("tcp", p.listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+
+	// Negotiate the no-authentication method.
+	_, err = conn.Write([]byte{statute.VersionSocks5, 1, statute.MethodNoAuth})
+	require.NoError(t, err)
+	method := make([]byte, 2)
+	_, err = io.ReadFull(conn, method)
+	require.NoError(t, err)
+
+	// Send the command with destination 0.0.0.0 and the given port.
+	_, err = conn.Write([]byte{statute.VersionSocks5, command, 0, statute.ATYPIPv4, 0, 0, 0, 0, byte(port >> 8), byte(port)})
+	require.NoError(t, err)
+	return conn
+}
+
+func TestProxy_Socks5_RejectsBind(t *testing.T) {
 	p := NewProxy()
 
 	err := p.Start(0, "", "")
 	require.NoError(t, err)
 	defer p.Stop()
 
-	for name, command := range map[string]byte{"BIND": statute.CommandBind, "UDP ASSOCIATE": statute.CommandAssociate} {
-		t.Run(name, func(t *testing.T) {
-			conn, err := net.Dial("tcp", p.listener.Addr().String())
-			require.NoError(t, err)
-			defer conn.Close()
-			_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	conn := socksRequest(t, p, statute.CommandBind, 0)
+	reply := make([]byte, 10)
+	_, err = io.ReadFull(conn, reply)
+	require.NoError(t, err)
+	assert.Equal(t, byte(statute.RepCommandNotSupported), reply[1])
 
-			// Negotiate the no-authentication method.
-			_, err = conn.Write([]byte{statute.VersionSocks5, 1, statute.MethodNoAuth})
-			require.NoError(t, err)
-			method := make([]byte, 2)
-			_, err = io.ReadFull(conn, method)
-			require.NoError(t, err)
-
-			// Send the command with destination 0.0.0.0:0.
-			_, err = conn.Write([]byte{statute.VersionSocks5, command, 0, statute.ATYPIPv4, 0, 0, 0, 0, 0, 0})
-			require.NoError(t, err)
-			reply := make([]byte, 10)
-			_, err = io.ReadFull(conn, reply)
-			require.NoError(t, err)
-			assert.Equal(t, byte(statute.RepCommandNotSupported), reply[1])
-
-			// The server must close the connection instead of continuing with the default handler.
-			_, err = conn.Read(make([]byte, 1))
-			assert.ErrorIs(t, err, io.EOF)
-		})
-	}
+	// The server must close the connection instead of continuing with the default handler.
+	_, err = conn.Read(make([]byte, 1))
+	assert.ErrorIs(t, err, io.EOF)
 }
 
 func TestProxy_Socks5_KillSwitchBlocks(t *testing.T) {

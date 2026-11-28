@@ -42,7 +42,7 @@ func (p *Proxy) Start(port int32, username, password string) error {
 
 	opts := []socks5.Option{
 		socks5.WithBindHandle(rejectCommand),
-		socks5.WithAssociateHandle(rejectCommand),
+		socks5.WithAssociateHandle(p.handleAssociate),
 		socks5.WithResolver(blockedResolver{}),
 		socks5.WithDial(p.dialClient),
 	}
